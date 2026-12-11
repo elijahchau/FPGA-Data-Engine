@@ -1,0 +1,14 @@
+# I/O Pin Definitions for the iCE40-UltraPlus-Breakout-Board
+
+set_io clk 35
+
+set_io led_blue   39
+set_io led_green  40
+set_io led_red    41
+
+set_io ss     16
+set_io sck    15
+set_io mosi   17
+set_io miso   14
+set_io creset  8
+set_io cdone   7
