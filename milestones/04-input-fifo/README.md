@@ -10,22 +10,22 @@ Store complete messages in a FIFO and make its empty and full behavior visible a
 
 ## Implementation
 
-- Add a FIFO with a small, fixed depth.
-- Enqueue only when `message_valid` is asserted.
-- Let the processor read a message when the FIFO is not empty.
-- Detect full and empty conditions; keep the behavior simple and explicit.
+- The FIFO holds four 16-bit messages: `{command, value}`.
+- A valid `A5, command, value, command XOR value` frame is enqueued if space is available.
+- The host reads a one-byte status on a following dummy transfer: `01` = enqueued, `00` = bad checksum, `02` = FIFO full.
+- The host sends `F0` to pop the oldest message, then a dummy byte to read status: `03` = popped, `04` = FIFO empty.
+- `fifo_read_data` is the simple processor-side read register; the testbench checks that messages leave in order.
 
 ## Files
 
-- `top.sv` — connects the parser, FIFO, and a simple read-side placeholder.
-- `message_parser.sv` — produces valid messages.
-- `message_fifo.sv` — FIFO storage, pointers, and status signals.
-- `top_tb.sv` — tests normal reads and writes, full, and empty behavior.
+- `top.sv` — connects SPI, the parser, the four-entry FIFO, and its status/read path.
+- `top_tb.sv` — tests valid and invalid frames, FIFO full and empty, and read order.
+- `spi_test.cpp` — fills the FIFO, checks the full response, and drains it from the Raspberry Pi.
 
 ## Verification
 
-Run more messages through the testbench than the processor reads. Inspect the FIFO pointers, occupancy (if exposed), full, and empty signals in GTKWave.
+Run the testbench with Icarus Verilog and inspect `fifo_count`, the read/write pointers, `fifo_full`, `fifo_empty`, and `fifo_read_data` in GTKWave. The hardware host test sends five messages into the four-entry FIFO, then pops the four accepted messages.
 
 ## Done when
 
-Messages come out in the same order they went in, and the FIFO reports full and empty correctly without silently overwriting or inventing messages.
+The FIFO preserves message order, rejects writes while full, reports empty pops, and returns the documented status codes without silently overwriting messages.

@@ -47,36 +47,41 @@ int main() {
         return transfer_byte(0x00, status);
     };
 
-    std::cout << "Sending valid and invalid messages continuously...\n";
+    std::cout << "Sending 10 valid messages, then 10 invalid messages, in a loop...\n";
     while (true) {
-        uint8_t status = 0;
-        if (!send_message(valid_message, status)) {
-            perror("SPI transfer failed");
-            close(fd);
-            return 1;
-        }
-        std::cout << "Valid message status: 0x" << std::hex
-                  << static_cast<unsigned>(status) << std::dec << '\n';
-        if (status != 0x01) {
-            std::cerr << "Expected status 0x01 for valid message\n";
-            close(fd);
-            return 1;
-        }
-
-        if (!send_message(invalid_message, status)) {
-            perror("SPI transfer failed");
-            close(fd);
-            return 1;
-        }
-        std::cout << "Invalid message status: 0x" << std::hex
-                  << static_cast<unsigned>(status) << std::dec << '\n';
-        if (status != 0x00) {
-            std::cerr << "Expected status 0x00 for invalid message\n";
-            close(fd);
-            return 1;
+        for (int i = 0; i < 10; ++i) {
+            uint8_t status = 0;
+            if (!send_message(valid_message, status)) {
+                perror("SPI transfer failed");
+                close(fd);
+                return 1;
+            }
+            std::cout << "Valid message " << i + 1 << "/10 status: 0x"
+                      << std::hex << static_cast<unsigned>(status) << std::dec << '\n';
+            if (status != 0x01) {
+                std::cerr << "Expected status 0x01 for valid message\n";
+                close(fd);
+                return 1;
+            }
+            usleep(100000);
         }
 
-        usleep(100000);
+        for (int i = 0; i < 10; ++i) {
+            uint8_t status = 0;
+            if (!send_message(invalid_message, status)) {
+                perror("SPI transfer failed");
+                close(fd);
+                return 1;
+            }
+            std::cout << "Invalid message " << i + 1 << "/10 status: 0x"
+                      << std::hex << static_cast<unsigned>(status) << std::dec << '\n';
+            if (status != 0x00) {
+                std::cerr << "Expected status 0x00 for invalid message\n";
+                close(fd);
+                return 1;
+            }
+            usleep(100000);
+        }
     }
 
     close(fd);
