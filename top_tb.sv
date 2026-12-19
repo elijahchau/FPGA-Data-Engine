@@ -8,6 +8,7 @@ module top_tb;
 
     wire miso;
     wire led_green;
+    wire led_red;
 
     top dut (
         .clk(clk),
@@ -15,7 +16,8 @@ module top_tb;
         .mosi(mosi),
         .ss(ss),
         .miso(miso),
-        .led_green(led_green)
+        .led_green(led_green),
+        .led_red(led_red)
     );
 
     always #5 clk = ~clk;
@@ -50,30 +52,31 @@ module top_tb;
         $dumpfile("spi_message_parser.vcd");
         $dumpvars(0, top_tb);
 
+        // A5 01 2A 2B is valid: 01 XOR 2A = 2B.
         transfer_byte(8'hA5, rx_byte);
-        if (rx_byte !== 8'h00)
-            $fatal(1, "First response should be 0x00, got 0x%02h", rx_byte);
-
         transfer_byte(8'h01, rx_byte);
-        if (rx_byte !== 8'hA5)
-            $fatal(1, "Expected previous byte 0xA5, got 0x%02h", rx_byte);
-
         transfer_byte(8'h2A, rx_byte);
         transfer_byte(8'h2B, rx_byte);
+        transfer_byte(8'h00, rx_byte);
+        if (rx_byte !== 8'h01)
+            $fatal(1, "Valid message status should be 0x01, got 0x%02h", rx_byte);
         repeat (5) @(posedge clk);
-        if (led_green !== 0)
-            $fatal(1, "A valid message should toggle the LED");
+        if (led_green !== 0 || led_red !== 1)
+            $fatal(1, "A valid message should turn green on and red off");
 
-        // A bad checksum must not count as a valid message.
+        // A5 01 2A 00 has a bad checksum.
         transfer_byte(8'hA5, rx_byte);
         transfer_byte(8'h01, rx_byte);
         transfer_byte(8'h2A, rx_byte);
         transfer_byte(8'h00, rx_byte);
+        transfer_byte(8'h00, rx_byte);
+        if (rx_byte !== 8'h00)
+            $fatal(1, "Invalid message status should be 0x00, got 0x%02h", rx_byte);
         repeat (5) @(posedge clk);
-        if (led_green !== 0)
-            $fatal(1, "An invalid message must not toggle the LED");
+        if (led_green !== 1 || led_red !== 0)
+            $fatal(1, "An invalid message should turn red on and green off");
 
-        $display("SPI message parser test passed.");
+        $display("SPI message status test passed.");
         $finish;
     end
 endmodule

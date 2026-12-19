@@ -6,7 +6,8 @@ module top (
     input wire ss,
 
     output reg miso = 0,
-    output reg led_green = 1
+    output reg led_green = 1,
+    output reg led_red = 1
 );
     reg [7:0] received_data = 0;
     reg data_valid = 0; // flag to indicate that a full byte has been received
@@ -14,6 +15,8 @@ module top (
     reg [7:0] command_byte = 0;
     reg [7:0] value_byte = 0;
     reg message_valid = 0;
+    reg message_invalid = 0;
+    reg [7:0] response_status = 0;
 
     reg [2:0] sck_sync = 0;
     reg sck_clean = 0; // filtered SCK, only changes after 3 matching samples
@@ -43,8 +46,8 @@ module top (
         // reset bit_count when SS is high (active low)
         if (ss_falling) begin
             bit_count <= 0;
-            tx_shift_reg <= received_data;
-            miso <= received_data[7];
+            tx_shift_reg <= response_status;
+            miso <= response_status[7];
         end
         else if (ss_sync[2]) begin
             bit_count <= 0;
@@ -70,9 +73,12 @@ module top (
         end
     end
 
+    // FSM to parse received bytes and validate message
     always @(posedge clk) begin
-        message_valid <= 0;
+        message_valid <= 0; // default false
+        message_invalid <= 0;
 
+        // FSM sequence: A5 01 2A 2B
         if (data_valid) begin
             case (parser_state)
                 2'd0: begin
@@ -89,8 +95,14 @@ module top (
                 end
                 2'd3: begin
                     // The checksum is the command byte XOR the value byte.
-                    if (received_data == (command_byte ^ value_byte))
+                    if (received_data == (command_byte ^ value_byte)) begin
                         message_valid <= 1;
+                        response_status <= 8'h01;
+                    end
+                    else begin
+                        message_invalid <= 1;
+                        response_status <= 8'h00;
+                    end
                     parser_state <= 2'd0;
                 end
             endcase
@@ -98,8 +110,14 @@ module top (
     end
 
     always @(posedge clk) begin
-        if (message_valid)
-            led_green <= ~led_green;
+        if (message_valid) begin
+            led_green <= 0;
+            led_red <= 1;
+        end
+        else if (message_invalid) begin
+            led_green <= 1;
+            led_red <= 0;
+        end
     end
 
 endmodule

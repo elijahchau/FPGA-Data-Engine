@@ -23,33 +23,59 @@ int main() {
     ioctl(fd, SPI_IOC_WR_BITS_PER_WORD, &bits);
     ioctl(fd, SPI_IOC_WR_MAX_SPEED_HZ, &speed);
 
-    uint8_t tx[] = {0xA5, 0x01, 0x2A, 0x01 ^ 0x2A};
-    uint8_t rx[4] = {};
+    const uint8_t valid_message[] = {0xA5, 0x01, 0x2A, 0x2B};
+    const uint8_t invalid_message[] = {0xA5, 0x01, 0x2A, 0x00};
 
     spi_ioc_transfer transfer{};
     transfer.len = 1;
     transfer.speed_hz = speed;
     transfer.bits_per_word = bits;
 
-    std::cout << "Sending message A5 01 2A 2B continuously...\n";
-    while (true) {
-        for (int i = 0; i < 4; ++i) {
-            rx[i] = 0;
-            transfer.tx_buf = reinterpret_cast<uintptr_t>(&tx[i]);
-            transfer.rx_buf = reinterpret_cast<uintptr_t>(&rx[i]);
+    auto transfer_byte = [&](uint8_t tx_byte, uint8_t& rx_byte) {
+        rx_byte = 0;
+        transfer.tx_buf = reinterpret_cast<uintptr_t>(&tx_byte);
+        transfer.rx_buf = reinterpret_cast<uintptr_t>(&rx_byte);
+        return ioctl(fd, SPI_IOC_MESSAGE(1), &transfer) >= 0;
+    };
 
-            if (ioctl(fd, SPI_IOC_MESSAGE(1), &transfer) < 0) {
-                perror("SPI transfer failed");
-                close(fd);
-                return 1;
-            }
+    auto send_message = [&](const uint8_t* message, uint8_t& status) {
+        uint8_t received_byte = 0;
+        for (int i = 0; i < 4; ++i) {
+            if (!transfer_byte(message[i], received_byte))
+                return false;
+        }
+        return transfer_byte(0x00, status);
+    };
+
+    std::cout << "Sending valid and invalid messages continuously...\n";
+    while (true) {
+        uint8_t status = 0;
+        if (!send_message(valid_message, status)) {
+            perror("SPI transfer failed");
+            close(fd);
+            return 1;
+        }
+        std::cout << "Valid message status: 0x" << std::hex
+                  << static_cast<unsigned>(status) << std::dec << '\n';
+        if (status != 0x01) {
+            std::cerr << "Expected status 0x01 for valid message\n";
+            close(fd);
+            return 1;
         }
 
-        std::cout << "Received bytes:";
-        for (uint8_t byte : rx)
-            std::cout << " 0x" << std::hex << std::uppercase
-                      << static_cast<unsigned>(byte);
-        std::cout << std::nouppercase << std::dec << '\n';
+        if (!send_message(invalid_message, status)) {
+            perror("SPI transfer failed");
+            close(fd);
+            return 1;
+        }
+        std::cout << "Invalid message status: 0x" << std::hex
+                  << static_cast<unsigned>(status) << std::dec << '\n';
+        if (status != 0x00) {
+            std::cerr << "Expected status 0x00 for invalid message\n";
+            close(fd);
+            return 1;
+        }
+
         usleep(100000);
     }
 
