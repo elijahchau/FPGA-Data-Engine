@@ -5,7 +5,7 @@ module top (
     input wire mosi,
     input wire ss,
 
-    output wire miso,
+    output reg miso = 0,
     output reg led_green = 1
 );
     reg [7:0] received_data = 0;
@@ -22,7 +22,7 @@ module top (
     wire ss_falling = (ss_sync[2:1] == 2'b10); // detect rising edge of SCK (mode 0)
     wire sck_rising = (sck_sync[2:1] == 2'b01);
     wire sck_falling = (sck_sync[2:1] == 2'b10);
-    wire [7:0] rx_shift_reg_next = {rx_shift_reg[6:0], mosi_sync[2]};
+    wire [7:0] shift_reg_next = {shift_reg[6:0], mosi_sync[2]};
 
     always @(posedge clk) begin
 
@@ -33,27 +33,30 @@ module top (
         data_valid <= 0; // assign data_valid to 0 at beginning of clock cycle
 
         // reset bit_count when SS is high (active low)
-        if (ss_falling) begin
-            bit_count <= 0;
-            tx_shift_reg <= received_data;
-            miso <= received_data[7];
-        end
-        else if (ss_sync[2]) begin
+        if (!ss_active) begin
             bit_count <= 0;
             miso <= 0;
         end
-        else if (sck_rising) begin // at rising edge
-            shift_reg <= shift_reg_next; // shift in the new MOSI bit into the shift register
-
-            if (bit_count == 7) begin // if all 8 bits of byte received
-                received_data <= shift_reg_next; // assign the received byte to received_data
-                data_valid <= 1; // set data_valid to 1 to indicate that a full byte has been received
-                bit_count <= 0; // reset bit_count for next byte
+        else begin
+            if (ss_falling) begin
+                bit_count <= 0;
+                tx_shift_reg <= received_data;
+                miso <= received_data[7];
             end
-            else begin
-                bit_count <= bit_count + 1; // increment bit_count for next bit
-            end
+            
+            if (sck_rising) begin // at rising edge
+                shift_reg <= shift_reg_next; // shift in the new MOSI bit into the shift register
 
+                if (bit_count == 7) begin // if all 8 bits of byte received
+                    received_data <= shift_reg_next; // assign the received byte to received_data
+                    data_valid <= 1; // set data_valid to 1 to indicate that a full byte has been received
+                    bit_count <= 0; // reset bit_count for next byte
+                end
+                else begin
+                    bit_count <= bit_count + 1; // increment bit_count for next bit
+                end
+            end
+            
             // transmit data on MISO on falling edge of SCK
             if (sck_falling) begin
                 tx_shift_reg <= {tx_shift_reg[6:0], 1'b0};
